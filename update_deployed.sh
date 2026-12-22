@@ -124,6 +124,9 @@ PYRESCUE
         echo "   Restore it manually with: cp '$BACKUP_DB' '$LIVE_DB'"
         exit 1
     fi
+    # Clear the EXIT trap now that git reset is complete, otherwise exiting after
+    # migrate/seed would overwrite the newly migrated schema with the old backup!
+    trap - EXIT
     echo "   ✔ Live database is in place"
 
     # ----------------------------------------------------- 3. Static assets
@@ -167,7 +170,10 @@ import sqlite3
 c = sqlite3.connect("backend/db.sqlite3")
 orders = c.execute("SELECT count(*) FROM sales_customerinquiry").fetchone()[0]
 sales = c.execute("SELECT coalesce(sum(total_sales),0) FROM sales_saleorder").fetchone()[0]
-print(f"   ✔ Live data check: {orders} orders, P{sales} total sales")
+products = c.execute("SELECT count(*) FROM products_product").fetchone()[0]
+promos = c.execute("SELECT count(*) FROM products_product WHERE is_bundle=1").fetchone()[0]
+batches = c.execute("SELECT count(*) FROM production_productionorder").fetchone()[0]
+print(f"   ✔ Live data check: {orders} orders, P{sales} total sales, {products} products ({promos} promos), {batches} production batches")
 PYEOF
 
     # ------------------------------------------------------------- 6. Reload
