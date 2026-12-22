@@ -22,6 +22,8 @@ class Product(models.Model):
     description = models.TextField(blank=True, default='')
     image = models.ImageField(upload_to='products/', blank=True, null=True)
     image_url = models.CharField(max_length=500, blank=True, default='')
+    is_bundle = models.BooleanField(default=False, help_text="True for promo/bundle packages containing multiple products")
+    promo_tag = models.CharField(max_length=80, blank=True, default='', help_text="Optional badge label, e.g. Christmas Promo")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ACTIVE')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -49,4 +51,17 @@ class ProductVariant(models.Model):
     @property
     def display_name(self):
         return f"{self.product.name} — {self.name}"
+
+
+class ProductBundleItem(models.Model):
+    bundle_variant = models.ForeignKey(ProductVariant, on_delete=models.CASCADE, related_name='bundle_items')
+    included_variant = models.ForeignKey(ProductVariant, on_delete=models.CASCADE, related_name='included_in_bundles')
+    quantity = models.PositiveIntegerField(default=1)
+    custom_note = models.CharField(max_length=150, blank=True, default='', help_text="e.g. any cookie flavor")
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return f"{self.quantity}x {self.included_variant.display_name} in {self.bundle_variant.display_name}"
 

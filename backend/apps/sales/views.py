@@ -449,9 +449,15 @@ class SaleOrderViewSet(viewsets.ModelViewSet):
             selling_price = Decimal(str(item_info.get('selling_price', variant.selling_price)))
             item_discount = Decimal(str(item_info.get('discount', '0.00')))
 
-            # Get historical unit cost from recipe
+            # Get historical unit cost from recipe (or sum included bundle items)
             if hasattr(variant, 'recipe') and variant.recipe:
                 unit_cost = variant.recipe.calculated_cost_per_unit
+            elif variant.bundle_items.exists():
+                unit_cost = Decimal('0.0000')
+                for bi in variant.bundle_items.all():
+                    iv = bi.included_variant
+                    if hasattr(iv, 'recipe') and iv.recipe:
+                        unit_cost += Decimal(str(iv.recipe.calculated_cost_per_unit)) * Decimal(str(bi.quantity or 1))
             else:
                 unit_cost = Decimal('0.0000')
 
@@ -471,11 +477,6 @@ class SaleOrderViewSet(viewsets.ModelViewSet):
                 historical_unit_cost=unit_cost
             )
 
-            # Deduct from finished goods inventory if in stock (does NOT re-deduct raw ingredients!)
-            if variant.current_finished_stock >= qty:
-                variant.current_finished_stock -= qty
-                variant.save()
-
         combined_discount = total_items_discount + order_discount
         order.subtotal = total_subtotal
         order.discount = combined_discount
@@ -489,27 +490,15 @@ class SaleOrderViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        order = self.get_object()
-        # Restore finished stock when sale order is deleted/undone
-        for item in order.items.all():
-            variant = item.product_variant
-            variant.current_finished_stock += item.quantity
-            variant.save()
         return super().destroy(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'], url_path='cancel')
     @transaction.atomic
     def cancel_sale(self, request, pk=None):
         order = self.get_object()
-        # Restore finished stock
-        for item in order.items.all():
-            variant = item.product_variant
-            variant.current_finished_stock += item.quantity
-            variant.save()
-        # Delete or zero out
         order_num = order.receipt_number
         order.delete()
-        return Response({'detail': f'Sale order {order_num} has been undone and stock restored.'})
+        return Response({'detail': f'Sale order {order_num} has been undone.'})
 
     @action(detail=False, methods=['get'], url_path='summary')
     def summary_metrics(self, request):

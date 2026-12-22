@@ -25,14 +25,20 @@ def parse_date_safe(val):
 
 
 def match_product_variant(item_name: str, price=None):
-    """Smart matcher to map inquiry/order item names to the exact ProductVariant."""
-    n = (item_name or '').lower()
-    variants = list(ProductVariant.objects.select_related('product', 'recipe').all())
+    """Smart matcher to map inquiry/order item names to the exact ProductVariant (supports promo bundles)."""
+    n = (item_name or '').strip().lower()
+    variants = list(ProductVariant.objects.select_related('product', 'recipe').prefetch_related('bundle_items__included_variant__recipe').all())
     if not variants:
         return None
 
     for v in variants:
-        if v.display_name.lower() == n or v.name.lower() == n:
+        disp = v.display_name.lower()
+        if disp == n or v.name.lower() == n or disp.replace('—', '-').strip() == n.replace('—', '-').strip():
+            return v
+
+    # Partial match for bundle / custom promo products
+    for v in variants:
+        if v.product.is_bundle and (v.product.name.lower() in n or v.name.lower() in n):
             return v
 
     if 'banana' in n:
@@ -393,6 +399,11 @@ class CustomerInquiry(models.Model):
                 unit_cost = Decimal('0.0000')
                 if variant and hasattr(variant, 'recipe') and variant.recipe:
                     unit_cost = variant.recipe.calculated_cost_per_unit
+                elif variant and variant.bundle_items.exists():
+                    for bi in variant.bundle_items.all():
+                        iv = bi.included_variant
+                        if hasattr(iv, 'recipe') and iv.recipe:
+                            unit_cost += Decimal(str(iv.recipe.calculated_cost_per_unit)) * Decimal(str(bi.quantity or 1))
 
                 item_cost = unit_cost * Decimal(str(qty))
                 total_cogs += item_cost

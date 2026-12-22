@@ -88,14 +88,23 @@ export const api = {
   getCategories: () => request<any[]>('/products/categories/'),
   createCategory: (data: any) => request<any>('/products/categories/', { method: 'POST', body: JSON.stringify(data) }),
   getProducts: () => request<any[]>('/products/products/'),
-  createProduct: (data: any) => request<any>('/products/products/', { method: 'POST', body: JSON.stringify(data) }),
-  updateProduct: (id: number, data: any) => request<any>(`/products/products/${id}/`, { method: 'PUT', body: JSON.stringify(data) }),
+  createProduct: (data: any) =>
+    request<any>('/products/products/', {
+      method: 'POST',
+      body: data instanceof FormData ? data : JSON.stringify(data),
+    }),
+  updateProduct: (id: number, data: any) =>
+    request<any>(`/products/products/${id}/`, {
+      method: 'PATCH',
+      body: data instanceof FormData ? data : JSON.stringify(data),
+    }),
   deleteProduct: (id: number) => request<void>(`/products/products/${id}/`, { method: 'DELETE' }),
   duplicateProduct: (id: number) => request<any>(`/products/products/${id}/duplicate/`, { method: 'POST' }),
   getVariants: (productId?: number) =>
     request<any[]>(`/products/variants/${productId ? `?product=${productId}` : ''}`),
   createVariant: (data: any) => request<any>('/products/variants/', { method: 'POST', body: JSON.stringify(data) }),
-  updateVariant: (id: number, data: any) => request<any>(`/products/variants/${id}/`, { method: 'PUT', body: JSON.stringify(data) }),
+  updateVariant: (id: number, data: any) => request<any>(`/products/variants/${id}/`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteVariant: (id: number) => request<void>(`/products/variants/${id}/`, { method: 'DELETE' }),
 
   // Costing & Recipes
   getRecipes: () => request<any[]>('/costing/recipes/'),

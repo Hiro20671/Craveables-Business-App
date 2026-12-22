@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { FeaturedOrder, CustomerLookupResult } from '../types';
+import { FeaturedOrder, CustomerLookupResult, Product } from '../types';
 import { calculateWholesaleDiscount } from '../utils/pricing';
 
 interface MenuItem {
@@ -279,11 +279,12 @@ export const LandingPage: React.FC = () => {
     };
   }, []);
 
-  // Fetch Approved Reviews & Featured Orders
+  // Fetch Approved Reviews, Featured Orders, and Live Catalog (for Promos/Bundles & new products)
+  const [liveProducts, setLiveProducts] = useState<Product[]>([]);
   useEffect(() => {
     api.getReviews()
       .then((data) => setReviews(data))
-      .catch(() => {});
+      .catch(() => { });
 
     api.getFeaturedOrders()
       .then((data) => {
@@ -291,7 +292,15 @@ export const LandingPage: React.FC = () => {
           setFeaturedOrders(data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
+
+    api.getProducts()
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setLiveProducts(data.filter((p) => p.status === 'ACTIVE'));
+        }
+      })
+      .catch(() => { });
   }, []);
 
   const handleInstallClick = async () => {
@@ -392,8 +401,8 @@ export const LandingPage: React.FC = () => {
       featured.order_type.toUpperCase().includes('BULK')
         ? 'BULK'
         : featured.order_type.toUpperCase().includes('BIRTHDAY') || featured.order_type.toUpperCase().includes('EVENT')
-        ? 'SPECIAL_EVENT'
-        : 'CUSTOM'
+          ? 'SPECIAL_EVENT'
+          : 'CUSTOM'
     );
     setOrderNotes(`Special request inspired by Featured Order: "${featured.title}" (${featured.order_type}${featured.pieces_count ? `, approx. ${featured.pieces_count} pcs` : ''}).`);
     const elem = document.getElementById('how-to-order');
@@ -475,9 +484,42 @@ export const LandingPage: React.FC = () => {
     }
   };
 
+  const activePromos = liveProducts.filter((p) => p.is_bundle && p.status === 'ACTIVE');
+
+  // Include any brand-new non-bundle products created from the Products page
+  const defaultProductNames = ['banana cake', 'classic fudgy brownies', 'brownies', 'cookies', 'red velvet cookies', 'choco chip cookies'];
+  const extraCatalogItems: MenuItem[] = liveProducts
+    .filter((p) => !p.is_bundle && p.status === 'ACTIVE' && !defaultProductNames.includes(p.name.trim().toLowerCase()))
+    .map((p) => {
+      const catLower = (p.category_name || '').toLowerCase();
+      const mappedCat: MenuItem['category'] = catLower.includes('cake')
+        ? 'cakes'
+        : catLower.includes('brownie')
+          ? 'brownies'
+          : 'cookies';
+      return {
+        id: `prod-${p.id}`,
+        name: p.name,
+        category: mappedCat,
+        tag: p.category_name || 'Fresh Bake',
+        posterImage: p.display_image_url || p.image_url || '/badge.png',
+        description: p.description || 'Freshly baked treat from CRAVEABLES.',
+        highlight: p.category_name || 'Fresh Small-Batch Bake',
+        accentColor: '#C88A3B',
+        variants: p.variants
+          .filter((v) => v.is_active)
+          .map((v) => ({
+            name: `${p.name} — ${v.name}`,
+            price: Number(v.selling_price || 0),
+          })),
+      };
+    });
+
+  const combinedMenuItems = [...MENU_ITEMS, ...extraCatalogItems];
+
   const filteredMenu = selectedCategory === 'all'
-    ? MENU_ITEMS
-    : MENU_ITEMS.filter((item) => item.category === selectedCategory);
+    ? combinedMenuItems
+    : combinedMenuItems.filter((item) => item.category === selectedCategory);
 
   return (
     <div className="min-h-screen bg-bakery-cream text-bakery-espresso font-sans selection:bg-bakery-caramel selection:text-white">
@@ -759,17 +801,175 @@ export const LandingPage: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setSelectedCategory(tab.id as any)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  selectedCategory === tab.id
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedCategory === tab.id
                     ? 'bg-bakery-chocolate text-white shadow-warm-xs'
                     : 'bg-bakery-ivory text-bakery-chocolate border border-bakery-beige hover:border-bakery-caramel'
-                }`}
+                  }`}
               >
                 {tab.label}
               </button>
             ))}
           </div>
         </div>
+
+        {/* Promo & Bundle Deals Spotlight (auto-populated from Products -> Add Promo / Bundle) */}
+        {activePromos.length > 0 && (
+          <div className="space-y-6 pb-4">
+            <div className="text-center space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#9b1d20] text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Limited Promos &amp; Family Bundles</span>
+              </span>
+              <h3 className="font-display font-bold text-xl sm:text-2xl text-bakery-chocolate">
+                Special Bundles &amp; Whole Batch Deals
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+              {activePromos.map((promo) => {
+                const posterSrc = promo.display_image_url || promo.image_url || '/poster-banana-cake.jpg';
+                const promoMenuItem: MenuItem = {
+                  id: `promo-${promo.id}`,
+                  name: promo.name,
+                  category: 'cakes',
+                  tag: promo.promo_tag || 'Promo Bundle',
+                  posterImage: posterSrc,
+                  description: promo.description || 'Special promo bundle package by CRAVEABLES.',
+                  highlight: promo.promo_tag || 'Special Bundle Deal',
+                  accentColor: '#9B1D20',
+                  variants: promo.variants.map((v) => ({
+                    name: `${promo.name} — ${v.name}`,
+                    price: Number(v.selling_price || 0),
+                  })),
+                };
+
+                return (
+                  <div
+                    key={promo.id}
+                    className="bg-white rounded-3xl border-2 border-[#9b1d20]/30 hover:border-[#9b1d20] shadow-warm-sm hover:shadow-warm-md transition-all overflow-hidden flex flex-col justify-between group"
+                  >
+                    <div>
+                      <div
+                        onClick={() => setSelectedPoster(promoMenuItem)}
+                        className="relative aspect-[4/3] overflow-hidden bg-bakery-cream cursor-pointer border-b border-bakery-beige"
+                      >
+                        <img
+                          src={posterSrc}
+                          alt={`${promo.name} Promo Poster`}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-transparent flex items-end p-3 justify-between">
+                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#9b1d20] text-white shadow-xs">
+                            {promo.promo_tag || 'Promo Bundle'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedPoster(promoMenuItem);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[11px] font-bold flex items-center gap-1"
+                          >
+                            <Maximize2 className="w-3 h-3 text-bakery-caramel" />
+                            <span>Full Poster</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="p-5 pb-3 space-y-2">
+                        <h3 className="font-display font-bold text-lg text-bakery-chocolate">
+                          {promo.name}
+                        </h3>
+                        {promo.description && (
+                          <p className="text-xs text-bakery-muted leading-relaxed">
+                            {promo.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-5 pt-3 border-t border-bakery-beige/70 bg-red-50/30 space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#9b1d20]">
+                        Pick Your Bundle Deal:
+                      </p>
+                      <div className="space-y-2">
+                        {promo.variants.filter((v) => v.is_active).map((v) => {
+                          const cartKey = `${promo.name} — ${v.name}`;
+                          const inCart = orderCart[cartKey]?.qty || 0;
+                          const regularTotal = Number(v.regular_price || v.selling_price);
+                          const price = Number(v.selling_price || 0);
+                          const savings = regularTotal > price ? regularTotal - price : 0;
+
+                          return (
+                            <div
+                              key={v.id}
+                              className="p-2.5 rounded-xl bg-white border border-bakery-beige flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <p className="font-bold text-bakery-chocolate">{v.name}</p>
+                                {v.bundle_items && v.bundle_items.length > 0 && (
+                                  <p className="text-[10px] text-bakery-muted leading-snug">
+                                    Includes:{' '}
+                                    {v.bundle_items
+                                      .map(
+                                        (bi) =>
+                                          `${bi.quantity}× ${bi.included_product_name} (${bi.included_variant_name})${bi.custom_note ? ` [${bi.custom_note}]` : ''
+                                          }`
+                                      )
+                                      .join(' • ')}
+                                  </p>
+                                )}
+                                <div className="flex items-center gap-2">
+                                  <span className="font-display font-bold text-sm text-[#9b1d20]">
+                                    ₱{price.toFixed(2)}
+                                  </span>
+                                  {savings > 0 && (
+                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded-full">
+                                      Save ₱{savings.toFixed(0)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {inCart > 0 ? (
+                                <div className="flex items-center gap-1 bg-bakery-cream px-1.5 py-1 rounded-lg border border-bakery-beige shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveFromCart(cartKey)}
+                                    className="w-5 h-5 rounded bg-white text-bakery-chocolate flex items-center justify-center font-bold"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span className="font-bold text-xs px-1 text-bakery-chocolate">{inCart}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddToCart(cartKey, price)}
+                                    className="w-5 h-5 rounded bg-[#9b1d20] text-white flex items-center justify-center font-bold"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddToCart(cartKey, price)}
+                                  className="px-3 py-1.5 rounded-lg bg-[#9b1d20] text-white text-[11px] font-bold hover:bg-[#7e1619] transition-colors flex items-center gap-1 shrink-0"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>Add</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 4 Cards Responsive Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
@@ -948,11 +1148,10 @@ export const LandingPage: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setFeaturedCategory(tab.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  featuredCategory === tab.id
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${featuredCategory === tab.id
                     ? 'bg-bakery-chocolate text-white shadow-warm-sm'
                     : 'bg-white border border-bakery-beige text-bakery-chocolate hover:bg-bakery-cream'
-                }`}
+                  }`}
               >
                 {tab.label}
               </button>
@@ -966,10 +1165,10 @@ export const LandingPage: React.FC = () => {
               featuredCategory === 'ALL'
                 ? rawList
                 : rawList.filter(
-                    (item) =>
-                      item.category.toLowerCase().includes(featuredCategory.toLowerCase()) ||
-                      item.order_type.toLowerCase().includes(featuredCategory.toLowerCase())
-                  );
+                  (item) =>
+                    item.category.toLowerCase().includes(featuredCategory.toLowerCase()) ||
+                    item.order_type.toLowerCase().includes(featuredCategory.toLowerCase())
+                );
 
             return (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -1224,11 +1423,10 @@ export const LandingPage: React.FC = () => {
                         key={t.id}
                         type="button"
                         onClick={() => setOrderType(t.id)}
-                        className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border transition-colors ${
-                          orderType === t.id
+                        className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border transition-colors ${orderType === t.id
                             ? 'bg-bakery-chocolate text-white border-bakery-chocolate shadow-xs'
                             : 'bg-white text-bakery-chocolate border-bakery-beige hover:bg-bakery-cream'
-                        }`}
+                          }`}
                       >
                         {t.label}
                       </button>
@@ -1315,11 +1513,10 @@ export const LandingPage: React.FC = () => {
                         setDeliveryMethod('PICKUP');
                         if (paymentPreference === 'COD') setPaymentPreference('PAY_ON_PICKUP');
                       }}
-                      className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-colors ${
-                        deliveryMethod === 'PICKUP'
+                      className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-colors ${deliveryMethod === 'PICKUP'
                           ? 'bg-white border-bakery-caramel ring-1 ring-bakery-caramel text-bakery-chocolate font-bold'
                           : 'bg-white/60 border-bakery-beige text-bakery-muted'
-                      }`}
+                        }`}
                     >
                       <MapPin className="w-4 h-4 text-bakery-caramel shrink-0" />
                       <div>
@@ -1334,11 +1531,10 @@ export const LandingPage: React.FC = () => {
                         setDeliveryMethod('DELIVERY');
                         if (paymentPreference === 'PAY_ON_PICKUP') setPaymentPreference('COD');
                       }}
-                      className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-colors ${
-                        deliveryMethod === 'DELIVERY'
+                      className={`p-2 rounded-xl border text-left flex items-center gap-2 transition-colors ${deliveryMethod === 'DELIVERY'
                           ? 'bg-white border-bakery-caramel ring-1 ring-bakery-caramel text-bakery-chocolate font-bold'
                           : 'bg-white/60 border-bakery-beige text-bakery-muted'
-                      }`}
+                        }`}
                     >
                       <Clock className="w-4 h-4 text-bakery-caramel shrink-0" />
                       <div>
@@ -1368,17 +1564,16 @@ export const LandingPage: React.FC = () => {
                   <label className="block font-semibold text-bakery-chocolate mb-1.5">
                     How would you like to pay?
                   </label>
-                  
+
                   {/* Payment Choices Buttons */}
                   <div className="grid grid-cols-2 gap-2 mb-2.5">
                     <button
                       type="button"
                       onClick={() => setPaymentPreference(deliveryMethod === 'DELIVERY' ? 'COD' : 'PAY_ON_PICKUP')}
-                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all ${
-                        paymentPreference === 'PAY_ON_PICKUP' || paymentPreference === 'COD'
+                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all ${paymentPreference === 'PAY_ON_PICKUP' || paymentPreference === 'COD'
                           ? 'bg-white border-bakery-caramel ring-1 ring-bakery-caramel text-bakery-chocolate font-bold shadow-2xs'
                           : 'bg-white/60 border-bakery-beige text-bakery-muted hover:bg-bakery-cream'
-                      }`}
+                        }`}
                     >
                       <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
                         ₱
@@ -1396,11 +1591,10 @@ export const LandingPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setPaymentPreference('GCASH')}
-                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all ${
-                        paymentPreference === 'GCASH'
+                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all ${paymentPreference === 'GCASH'
                           ? 'bg-white border-[#005CEE] ring-1 ring-[#005CEE] text-bakery-chocolate font-bold shadow-2xs'
                           : 'bg-white/60 border-bakery-beige text-bakery-muted hover:bg-bakery-cream'
-                      }`}
+                        }`}
                     >
                       <div className="w-7 h-7 rounded-lg bg-[#005CEE] text-white flex items-center justify-center font-black text-xs shrink-0">
                         G
@@ -1570,8 +1764,8 @@ export const LandingPage: React.FC = () => {
                       {submittingInquiry
                         ? 'Sending to Bakers...'
                         : totalCartAmount > 0
-                        ? `Submit Order to Bakers (₱${totalCartAmount.toFixed(0)})`
-                        : 'Submit Order Inquiry'}
+                          ? `Submit Order to Bakers (₱${totalCartAmount.toFixed(0)})`
+                          : 'Submit Order Inquiry'}
                     </span>
                   </button>
 
@@ -1974,11 +2168,10 @@ export const LandingPage: React.FC = () => {
                         className="p-1 hover:scale-110 transition-transform"
                       >
                         <Star
-                          className={`w-6 h-6 ${
-                            star <= reviewRating
+                          className={`w-6 h-6 ${star <= reviewRating
                               ? 'fill-bakery-caramel text-bakery-caramel'
                               : 'text-bakery-beige fill-bakery-beige/30'
-                          }`}
+                            }`}
                         />
                       </button>
                     ))}

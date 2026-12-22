@@ -157,6 +157,11 @@ PYRESCUE
         exit 1
     fi
 
+    if [ -f "backend/seed_christmas_promos.py" ]; then
+        echo "🎄 Ensuring Christmas Promo Bundles & posters exist (never touches live orders/sales)..."
+        python backend/seed_christmas_promos.py || true
+    fi
+
     python - <<'PYEOF' 2>/dev/null || true
 import sqlite3
 c = sqlite3.connect("backend/db.sqlite3")

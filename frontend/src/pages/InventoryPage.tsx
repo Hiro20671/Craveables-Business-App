@@ -728,7 +728,7 @@ export const InventoryPage: React.FC = () => {
               </h2>
             </div>
             <span className="text-xs text-bakery-muted">
-              Auto-deducted upon production confirmation
+              Manual stock tracking (auto-deduct disabled)
             </span>
           </div>
 
@@ -1097,7 +1097,7 @@ export const InventoryPage: React.FC = () => {
                     onChange={(e) => setPkgCurrentStock(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-white border border-bakery-beige font-bold text-bakery-chocolate focus:outline-hidden focus:border-bakery-caramel"
                   />
-                  <span className="text-[10px] text-bakery-muted mt-0.5 block">Deducted automatically on production</span>
+                  <span className="text-[10px] text-bakery-muted mt-0.5 block">Updated manually (auto-deduct disabled)</span>
                 </div>
                 <div>
                   <label className="block font-semibold text-bakery-chocolate mb-1">

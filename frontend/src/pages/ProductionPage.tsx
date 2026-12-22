@@ -297,7 +297,7 @@ export const ProductionPage: React.FC = () => {
   };
 
   const handleCompleteOrder = async (order: ProductionOrder) => {
-    if (!confirm(`Confirm completion and automatic ingredient deduction for ${order.production_number}?`)) return;
+    if (!confirm(`Mark production batch ${order.production_number} as completed? (Inventory stocks will NOT be auto-deducted.)`)) return;
     try {
       await api.completeProductionOrder(order.id, order.planned_yield);
       confetti({
@@ -319,13 +319,13 @@ export const ProductionPage: React.FC = () => {
   const [savingEdit, setSavingEdit] = useState(false);
 
   const handleUndoOrder = async (ord: ProductionOrder) => {
-    const confirmMsg = `Are you sure you want to undo batch "${ord.production_number}"?\n\n• All deducted raw ingredients will be returned to inventory stock\n• Added finished units (${ord.actual_yield}) will be subtracted\n• Batch status will become Cancelled`;
+    const confirmMsg = `Are you sure you want to cancel batch "${ord.production_number}"?\n\n• Inventory stocks will NOT be changed (manual stock tracking active)\n• Batch status will become Cancelled`;
     if (!window.confirm(confirmMsg)) return;
 
     try {
       setUndoingId(ord.id);
       await api.undoProductionOrder(ord.id);
-      alert(`Batch ${ord.production_number} was undone and ingredient inventory has been restored!`);
+      alert(`Batch ${ord.production_number} has been cancelled. Your inventory stocks remain unchanged.`);
       await fetchData();
     } catch (err: any) {
       alert(err.message || 'Failed to undo production batch');
@@ -335,7 +335,7 @@ export const ProductionPage: React.FC = () => {
   };
 
   const handleDeleteOrder = async (ord: ProductionOrder) => {
-    const confirmMsg = `Delete production batch record "${ord.production_number}"?\n\nIf the batch was completed, its deducted ingredients will be safely returned to stock.`;
+    const confirmMsg = `Delete production batch record "${ord.production_number}"?\n\nInventory stocks will NOT be changed.`;
     if (!window.confirm(confirmMsg)) return;
 
     try {
@@ -499,12 +499,12 @@ export const ProductionPage: React.FC = () => {
             <h1 className="font-display font-bold text-2xl text-bakery-chocolate">
               Production Management &amp; Baking Batches
             </h1>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-bakery-caramel/15 text-bakery-caramel border border-bakery-caramel/30">
-              Recipe Preservation Active
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+              Manual Inventory Mode
             </span>
           </div>
           <p className="text-xs text-bakery-muted mt-0.5">
-            Automatic inventory deduction upon batch confirmation &bull; Flexible ingredient overrides &bull; Stock sufficiency checker
+            Track baking batches &amp; costing for orders and sales &bull; Auto-deduct is disabled so your real inventory stays accurate
           </p>
         </div>
 
@@ -554,7 +554,7 @@ export const ProductionPage: React.FC = () => {
                   if (ord.status === 'COMPLETED') {
                     badge = (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-status-greenLight text-status-green">
-                        <CheckCircle2 className="w-3 h-3" /> Deducted
+                        <CheckCircle2 className="w-3 h-3" /> Completed
                       </span>
                     );
                   } else if (ord.status === 'IN_PROGRESS') {
@@ -613,11 +613,11 @@ export const ProductionPage: React.FC = () => {
                             <button
                               onClick={() => handleUndoOrder(ord)}
                               disabled={undoingId === ord.id}
-                              title="Undo batch & restore raw ingredients to inventory"
+                              title="Cancel this production batch (inventory stocks remain unchanged)"
                               className="px-2.5 py-1 rounded-lg bg-bakery-cream border border-bakery-beige text-bakery-chocolate hover:bg-bakery-beige text-[10px] font-bold flex items-center gap-1 shadow-2xs transition-colors"
                             >
                               <RotateCcw className={`w-3 h-3 text-status-orange ${undoingId === ord.id ? 'animate-spin' : ''}`} />
-                              <span>{undoingId === ord.id ? 'Undoing...' : 'Undo Batch'}</span>
+                              <span>{undoingId === ord.id ? 'Cancelling...' : 'Cancel Batch'}</span>
                             </button>
                           ) : ord.status === 'PLANNED' ? (
                             <>
@@ -633,7 +633,7 @@ export const ProductionPage: React.FC = () => {
                                 onClick={() => handleCompleteOrder(ord)}
                                 className="px-2.5 py-1 rounded-lg bg-status-green text-white text-[10px] font-bold hover:bg-status-green/90 shadow-xs"
                               >
-                                Confirm &amp; Deduct
+                                Confirm Batch
                               </button>
                             </>
                           ) : (
@@ -685,7 +685,7 @@ export const ProductionPage: React.FC = () => {
                   New Production Batch
                 </h3>
                 <p className="text-xs text-bakery-muted">
-                  Check ingredient inventory sufficiency before confirming deduction.
+                  Reference ingredient requirements &amp; batch costing (no automatic inventory deduction).
                 </p>
               </div>
               <button
@@ -769,11 +769,10 @@ export const ProductionPage: React.FC = () => {
                         key={num}
                         type="button"
                         onClick={() => setBatchesCountInput(String(num))}
-                        className={`py-1 rounded-md text-[11px] font-bold border transition-all ${
-                          parseFloat(batchesCountInput) === num
+                        className={`py-1 rounded-md text-[11px] font-bold border transition-all ${parseFloat(batchesCountInput) === num
                             ? 'bg-bakery-chocolate text-white border-bakery-chocolate shadow-xs'
                             : 'bg-white text-bakery-chocolate border-bakery-beige hover:bg-bakery-cream'
-                        }`}
+                          }`}
                       >
                         {num}
                       </button>
@@ -807,15 +806,14 @@ export const ProductionPage: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <h4 className="font-bold text-bakery-chocolate">
-                    Inventory Sufficiency Check
+                    Recipe Requirements Reference (No Auto-Deduct)
                   </h4>
                   {stockCheckResult && (
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        stockCheckResult.is_sufficient
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${stockCheckResult.is_sufficient
                           ? 'bg-status-greenLight text-status-green'
                           : 'bg-status-redLight text-status-red'
-                      }`}
+                        }`}
                     >
                       {stockCheckResult.is_sufficient ? 'All Ingredients Available' : 'Insufficient Inventory!'}
                     </span>
@@ -1087,11 +1085,11 @@ export const ProductionPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleConfirmProduction(true)}
-                  disabled={submitting || (!isCustomizing && !stockCheckResult?.is_sufficient)}
+                  disabled={submitting}
                   className="px-4 py-2 rounded-xl bg-bakery-chocolate text-white font-semibold hover:bg-[#2c1108] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-bakery-cream" />
-                  <span>Confirm &amp; Deduct Stock</span>
+                  <span>Mark Batch Completed</span>
                 </button>
               </div>
             </div>

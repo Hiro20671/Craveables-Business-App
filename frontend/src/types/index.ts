@@ -68,6 +68,18 @@ export interface Category {
   products_count: number;
 }
 
+export interface ProductBundleItem {
+  id?: number;
+  included_variant: number;
+  included_product_name?: string;
+  included_variant_name?: string;
+  included_display_name?: string;
+  included_price?: string | number;
+  quantity: number;
+  custom_note?: string;
+  line_regular_total?: number;
+}
+
 export interface ProductVariant {
   id: number;
   product: number;
@@ -77,11 +89,13 @@ export interface ProductVariant {
   display_name?: string;
   sku: string;
   selling_price: string | number;
+  regular_price?: number;
   batch_yield: number;
   current_finished_stock: string | number;
   is_active: boolean;
   cost_per_unit: number;
   profit_margin: number;
+  bundle_items?: ProductBundleItem[];
 }
 
 export interface Product {
@@ -90,7 +104,11 @@ export interface Product {
   category: number | null;
   category_name: string;
   description: string;
+  image?: string | null;
   image_url: string;
+  display_image_url?: string;
+  is_bundle?: boolean;
+  promo_tag?: string;
   status: 'ACTIVE' | 'ARCHIVED';
   variants: ProductVariant[];
   created_at: string;
