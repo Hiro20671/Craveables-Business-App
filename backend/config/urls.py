@@ -23,6 +23,7 @@ def serve_spa(request, resource=""):
 
         # If a browser requests an older or mismatched hashed bundle (e.g. assets/index-XYZ.js),
         # automatically resolve to the current bundle in frontend/dist/assets/ so the SPA never white-screens.
+        is_fallback_asset = False
         if not file_path.is_file() or file_path.stat().st_size == 0:
             assets_dir = frontend_dist / 'assets'
             if clean_resource.startswith('assets/index-') and clean_resource.endswith('.js') and assets_dir.is_dir():
@@ -30,12 +31,14 @@ def serve_spa(request, resource=""):
                 for candidate in js_files:
                     if candidate.stat().st_size > 0:
                         file_path = candidate
+                        is_fallback_asset = True
                         break
             elif clean_resource.startswith('assets/index-') and clean_resource.endswith('.css') and assets_dir.is_dir():
                 css_files = sorted(assets_dir.glob('index-*.css'), key=lambda p: p.stat().st_mtime, reverse=True)
                 for candidate in css_files:
                     if candidate.stat().st_size > 0:
                         file_path = candidate
+                        is_fallback_asset = True
                         break
 
         try:
@@ -63,7 +66,7 @@ def serve_spa(request, resource=""):
                 if encoding:
                     response['Content-Encoding'] = encoding
 
-                if clean_resource in ['sw.js', 'service-worker.js', 'manifest.json']:
+                if clean_resource in ['sw.js', 'service-worker.js', 'manifest.json'] or is_fallback_asset:
                     response['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
                     response['Pragma'] = 'no-cache'
                     response['Expires'] = '0'
@@ -82,7 +85,7 @@ def serve_spa(request, resource=""):
     if index_file.is_file() and index_file.stat().st_size > 0:
         try:
             content = index_file.read_text(encoding='utf-8')
-            if '<div id="root"></div>' in content:
+            if 'id="root"' in content:
                 response = HttpResponse(content, content_type='text/html')
                 response['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
                 response['Pragma'] = 'no-cache'
@@ -161,8 +164,8 @@ def serve_spa(request, resource=""):
       "description": "Small home bakery in Purok St. Teresa, Mayao Parada, Lucena City started by three friends — Dyna, Jeremy, and Anne. Freshly baked Banana Cake with ripe Philippine Lakatan bananas, dense fudgy brownies, and chewy cookies."
     }
     </script>
-    <script type="module" crossorigin src="/assets/index-f8fYC6dY.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BGOxI409.css">
+    <script type="module" crossorigin src="/assets/index-Cem6xzWS.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Tevc4McN.css">
   </head>
   <body class="bg-[#FFF9DF] text-[#17110D]">
     <div id="root">

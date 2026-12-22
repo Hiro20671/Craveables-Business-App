@@ -1,5 +1,5 @@
-// CRAVEABLES Service Worker - v4
-const CACHE_NAME = 'craveables-cache-v4';
+// CRAVEABLES Service Worker - v5 (Always fetch latest app code)
+const CACHE_NAME = 'craveables-cache-v5';
 const STATIC_ASSETS = [
   '/logo.png',
   '/badge.png',
@@ -20,37 +20,39 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        // Purge ALL old caches to ensure fresh code
+        // Purge ALL old caches immediately so phones always get the latest version
         keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  // Let API and admin requests go to network directly
-  if (event.request.url.includes('/api/') || event.request.url.includes('/admin/')) {
-    return;
-  }
+  const url = event.request.url;
 
-  // HTML navigation requests must ALWAYS go Network-First so users get the latest deployed frontend
-  if (event.request.mode === 'navigate' || event.request.destination === 'document') {
+  // Never cache API, admin, media, or HTML/JS/CSS bundles
+  if (
+    url.includes('/api/') ||
+    url.includes('/admin/') ||
+    url.includes('/media/') ||
+    url.endsWith('.js') ||
+    url.endsWith('.css') ||
+    url.endsWith('.html') ||
+    event.request.mode === 'navigate' ||
+    event.request.destination === 'document' ||
+    event.request.destination === 'script' ||
+    event.request.destination === 'style'
+  ) {
     event.respondWith(
-      fetch(event.request).catch(() => {
-        return caches.match(event.request);
-      })
+      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request))
     );
     return;
   }
 
-  // Static assets (images, icons)
+  // Static images/icons
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request);
+      return cachedResponse || fetch(event.request);
     })
   );
 });
