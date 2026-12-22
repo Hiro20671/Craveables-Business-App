@@ -50,6 +50,7 @@ import { api } from '../services/api';
 import { calculateWholesaleDiscount, getWholesaleDescription } from '../utils/pricing';
 import {
   CustomerInquiry,
+  Product,
   ProductVariant,
   CustomerReview,
   Customer,
@@ -71,6 +72,7 @@ export const OrdersPage: React.FC = () => {
       : 'ORDERS'
   );
   const [inquiries, setInquiries] = useState<CustomerInquiry[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -181,19 +183,49 @@ export const OrdersPage: React.FC = () => {
   const [reviewStatusFilter, setReviewStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED'>('ALL');
   const [reviewSearchQuery, setReviewSearchQuery] = useState('');
 
-  // Standard menu catalog for quick add (Retail & Wholesale)
-  const QUICK_MENU = [
-    { name: 'Banana Cake — Big', price: 135 },
-    { name: 'Banana Cake — Small', price: 60 },
-    { name: 'Classic Brownies — Small Box (3 pcs)', price: 110 },
-    { name: 'Classic Brownies — Big Box (6 pcs)', price: 220 },
-    { name: 'Classic Choco Chip Cookie — Per Pc', price: 30 },
-    { name: 'Red Velvet Cookie — Per Pc', price: 35 },
-    { name: 'Choco Chip Cookies — Box of 6', price: 180 },
-    { name: 'Red Velvet Cookies — Box of 6', price: 210 },
-    { name: 'Choco Chip Cookies — Assorted Box', price: 190 },
-    { name: 'Red Velvet Cookies — Assorted Box', price: 190 },
-  ];
+  // Build Quick Menu dynamically from ALL active Products, Variants & Promo Bundles in the catalog
+  const dynamicQuickMenu = products.length > 0
+    ? products
+        .filter((p) => p.status === 'ACTIVE')
+        .flatMap((p) =>
+          (p.variants || [])
+            .filter((v) => v.is_active)
+            .map((v) => ({
+              name: `${p.name} — ${v.name}`,
+              price: Number(v.selling_price || 0),
+              isPromo: Boolean(p.is_bundle),
+              promoTag: p.promo_tag || (p.is_bundle ? 'Limited Offer' : ''),
+              bundleSummary:
+                v.bundle_items && v.bundle_items.length > 0
+                  ? v.bundle_items
+                      .map((bi) => `${bi.quantity}× ${bi.included_product_name} (${bi.included_variant_name})`)
+                      .join(' • ')
+                  : '',
+            }))
+        )
+        .sort((a, b) => Number(b.isPromo) - Number(a.isPromo))
+    : variants
+        .filter((v) => v.is_active)
+        .map((v) => ({
+          name: v.display_name || `${v.product_name} — ${v.name}`,
+          price: Number(v.selling_price || 0),
+          isPromo: false,
+          promoTag: '',
+          bundleSummary: '',
+        }));
+
+  const QUICK_MENU = dynamicQuickMenu.length > 0
+    ? dynamicQuickMenu
+    : [
+        { name: 'Banana Cake — Big', price: 135, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Banana Cake — Small', price: 60, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Classic Brownies — Small Box (3 pcs)', price: 110, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Classic Brownies — Big Box (6 pcs)', price: 220, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Classic Choco Chip Cookie — Per Pc', price: 30, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Red Velvet Cookie — Per Pc', price: 35, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Choco Chip Cookies — Box of 6', price: 180, isPromo: false, promoTag: '', bundleSummary: '' },
+        { name: 'Red Velvet Cookies — Box of 6', price: 210, isPromo: false, promoTag: '', bundleSummary: '' },
+      ];
 
   useEffect(() => {
     if (location.pathname.startsWith('/wholesale-orders')) {
@@ -208,8 +240,9 @@ export const OrdersPage: React.FC = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [inqs, vars, revs, custs, feats, recSummary] = await Promise.all([
+      const [inqs, prods, vars, revs, custs, feats, recSummary] = await Promise.all([
         api.getInquiries(),
+        api.getProducts().catch(() => []),
         api.getVariants().catch(() => []),
         api.getReviews({ all: true }).catch(() => []),
         api.getCustomers().catch(() => []),
@@ -217,6 +250,7 @@ export const OrdersPage: React.FC = () => {
         api.getReceivablesSummary().catch(() => null),
       ]);
       setInquiries(inqs);
+      setProducts(prods);
       setVariants(vars);
       setReviews(revs);
       setCustomers(custs);
@@ -489,7 +523,8 @@ export const OrdersPage: React.FC = () => {
 
     const isWholesale = newOrderType === 'WHOLESALE';
     const processedItems = itemsArray.map((item) => {
-      if (isWholesale) {
+      const isPromo = Boolean(QUICK_MENU.find((m) => m.name === item.name)?.isPromo);
+      if (isWholesale && !isPromo) {
         const ws = calculateWholesaleDiscount(item.name, item.price, item.qty);
         return {
           name: item.name,
@@ -3493,13 +3528,13 @@ export const OrdersPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto p-2.5 bg-white rounded-2xl border border-bakery-beige">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto p-2.5 bg-white rounded-2xl border border-bakery-beige">
                   {QUICK_MENU.map((item) => {
                     const qty = newOrderItems[item.name]?.qty || 0;
-                    const ws = newOrderType === 'WHOLESALE' && qty > 0
+                    const ws = newOrderType === 'WHOLESALE' && !item.isPromo && qty > 0
                       ? calculateWholesaleDiscount(item.name, item.price, qty)
                       : null;
-                    const ruleHint = newOrderType === 'WHOLESALE'
+                    const ruleHint = newOrderType === 'WHOLESALE' && !item.isPromo
                       ? getWholesaleDescription(item.name, item.price)
                       : '';
 
@@ -3508,13 +3543,25 @@ export const OrdersPage: React.FC = () => {
                         key={item.name}
                         className={`p-2.5 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
                           qty > 0
-                            ? 'bg-bakery-cream border-bakery-caramel shadow-2xs'
+                            ? item.isPromo
+                              ? 'bg-red-50/70 border-[#9b1d20] shadow-2xs'
+                              : 'bg-bakery-cream border-bakery-caramel shadow-2xs'
+                            : item.isPromo
+                            ? 'bg-red-50/40 border-red-200'
                             : 'bg-bakery-cream/40 border-bakery-beige/80'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
+                            {item.isPromo && (
+                              <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#9b1d20] text-white mb-0.5">
+                                {item.promoTag || 'Limited Offer'}
+                              </span>
+                            )}
                             <p className="font-bold text-[11px] text-bakery-chocolate leading-tight">{item.name}</p>
+                            {item.bundleSummary && (
+                              <p className="text-[9px] text-bakery-muted leading-snug mt-0.5">{item.bundleSummary}</p>
+                            )}
                             <div className="flex items-center gap-1.5 mt-0.5">
                               {ws && ws.unitDiscount > 0 ? (
                                 <>
@@ -3527,10 +3574,12 @@ export const OrdersPage: React.FC = () => {
                                   </span>
                                 </>
                               ) : (
-                                <span className="font-display font-bold text-xs text-bakery-caramel">₱{item.price}</span>
+                                <span className={`font-display font-bold text-xs ${item.isPromo ? 'text-[#9b1d20]' : 'text-bakery-caramel'}`}>
+                                  ₱{item.price.toFixed(2)}
+                                </span>
                               )}
                             </div>
-                            {newOrderType === 'WHOLESALE' && (
+                            {newOrderType === 'WHOLESALE' && ruleHint && (
                               <p className="text-[9px] text-bakery-muted mt-0.5">{ruleHint}</p>
                             )}
                           </div>
@@ -3592,7 +3641,10 @@ export const OrdersPage: React.FC = () => {
                 const selected = Object.values(newOrderItems).filter((i) => i.qty > 0);
                 const regTotal = selected.reduce((sum, i) => sum + i.price * i.qty, 0);
                 const wsDiscount = newOrderType === 'WHOLESALE'
-                  ? selected.reduce((sum, i) => sum + calculateWholesaleDiscount(i.name, i.price, i.qty).totalDiscount, 0)
+                  ? selected.reduce((sum, i) => {
+                      const isPromo = Boolean(QUICK_MENU.find((m) => m.name === i.name)?.isPromo);
+                      return sum + (isPromo ? 0 : calculateWholesaleDiscount(i.name, i.price, i.qty).totalDiscount);
+                    }, 0)
                   : 0;
                 const netPayable = Math.max(0, regTotal - wsDiscount);
 
