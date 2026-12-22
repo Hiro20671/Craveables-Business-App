@@ -593,9 +593,15 @@ export const ProductsPage: React.FC = () => {
             }`}
           >
             <Gift className="w-3 h-3" />
-            <span>Promos &amp; Bundles ({bundlesCount})</span>
+            <span>Limited Offers ({bundlesCount})</span>
           </button>
-          {categories.map((c) => (
+          {categories
+            .filter(
+              (c) =>
+                !c.name.toLowerCase().includes('promo') &&
+                !c.name.toLowerCase().includes('bundle')
+            )
+            .map((c) => (
             <button
               key={c.id}
               onClick={() => setSelectedCategory(c.id)}
@@ -629,12 +635,12 @@ export const ProductsPage: React.FC = () => {
                 {posterUrl && (
                   <div
                     onClick={() => setPreviewPoster({ title: product.name, url: posterUrl })}
-                    className="relative aspect-[4/3] bg-bakery-cream overflow-hidden cursor-pointer border-b border-bakery-beige group"
+                    className="relative aspect-square bg-white overflow-hidden cursor-pointer border-b border-bakery-beige group"
                   >
                     <img
                       src={posterUrl}
                       alt={product.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute inset-0 bg-linear-to-t from-black/50 via-transparent to-transparent flex items-end justify-between p-3">
                       {product.is_bundle && (

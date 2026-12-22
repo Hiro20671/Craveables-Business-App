@@ -116,7 +116,7 @@ const MENU_ITEMS: MenuItem[] = [
 
 export const LandingPage: React.FC = () => {
   const { user } = useAuth();
-  const [selectedCategory, setSelectedCategory] = useState<'all' | 'cookies' | 'brownies' | 'cakes'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<'all' | 'promos' | 'cookies' | 'brownies' | 'cakes'>('all');
   const [selectedPoster, setSelectedPoster] = useState<MenuItem | null>(null);
   const [orderCart, setOrderCart] = useState<{ [variantName: string]: { name: string; price: number; qty: number } }>({});
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
@@ -787,38 +787,47 @@ export const LandingPage: React.FC = () => {
             Fresh Bakes &amp; Official Price List
           </h2>
           <p className="text-xs sm:text-sm text-bakery-muted leading-relaxed">
-            Here are our 4 signature bakes! Click on any poster to zoom in full resolution. Pick your size or box below to add to your order tray.
+            Click on any poster to zoom in full resolution. Pick your size, box, or limited-offer bundle below to add to your order tray.
           </p>
 
           {/* Category Filters */}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             {[
-              { id: 'all', label: 'All Bakes (4)' },
-              { id: 'cakes', label: 'Lakatan Banana Cake (1)' },
-              { id: 'brownies', label: 'Classic Brownies (1)' },
-              { id: 'cookies', label: 'Gourmet Cookies (2)' },
+              { id: 'all', label: `All Bakes (${combinedMenuItems.length + activePromos.length})`, isPromo: false },
+              ...(activePromos.length > 0
+                ? [{ id: 'promos', label: `Promos & Limited Offers (${activePromos.length})`, isPromo: true }]
+                : []),
+              { id: 'cakes', label: `Banana Cake (${combinedMenuItems.filter((i) => i.category === 'cakes').length})`, isPromo: false },
+              { id: 'brownies', label: `Brownies (${combinedMenuItems.filter((i) => i.category === 'brownies').length})`, isPromo: false },
+              { id: 'cookies', label: `Cookies (${combinedMenuItems.filter((i) => i.category === 'cookies').length})`, isPromo: false },
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setSelectedCategory(tab.id as any)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedCategory === tab.id
-                    ? 'bg-bakery-chocolate text-white shadow-warm-xs'
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  selectedCategory === tab.id
+                    ? tab.isPromo
+                      ? 'bg-[#9b1d20] text-white shadow-warm-xs'
+                      : 'bg-bakery-chocolate text-white shadow-warm-xs'
+                    : tab.isPromo
+                    ? 'bg-red-50 text-[#9b1d20] border border-red-200 hover:border-[#9b1d20]'
                     : 'bg-bakery-ivory text-bakery-chocolate border border-bakery-beige hover:border-bakery-caramel'
-                  }`}
+                }`}
               >
-                {tab.label}
+                {tab.isPromo && <Sparkles className="w-3 h-3" />}
+                <span>{tab.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Promo & Bundle Deals Spotlight (auto-populated from Products -> Add Promo / Bundle) */}
-        {activePromos.length > 0 && (
+        {/* Promo & Limited Offers Spotlight (auto-populated from Products -> Add Promo / Bundle) */}
+        {activePromos.length > 0 && (selectedCategory === 'all' || selectedCategory === 'promos') && (
           <div className="space-y-6 pb-4">
             <div className="text-center space-y-1.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#9b1d20] text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Limited Promos &amp; Family Bundles</span>
+                <span>Promos &amp; Limited Offers</span>
               </span>
               <h3 className="font-display font-bold text-xl sm:text-2xl text-bakery-chocolate">
                 Special Bundles &amp; Whole Batch Deals
@@ -832,7 +841,7 @@ export const LandingPage: React.FC = () => {
                   id: `promo-${promo.id}`,
                   name: promo.name,
                   category: 'cakes',
-                  tag: promo.promo_tag || 'Promo Bundle',
+                  tag: promo.promo_tag || 'Limited Offer',
                   posterImage: posterSrc,
                   description: promo.description || 'Special promo bundle package by CRAVEABLES.',
                   highlight: promo.promo_tag || 'Special Bundle Deal',
@@ -851,12 +860,12 @@ export const LandingPage: React.FC = () => {
                     <div>
                       <div
                         onClick={() => setSelectedPoster(promoMenuItem)}
-                        className="relative aspect-[4/3] overflow-hidden bg-bakery-cream cursor-pointer border-b border-bakery-beige"
+                        className="relative aspect-square overflow-hidden bg-white cursor-pointer border-b border-bakery-beige"
                       >
                         <img
                           src={posterSrc}
                           alt={`${promo.name} Promo Poster`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-500"
                         />
                         <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-transparent flex items-end p-3 justify-between">
                           <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#9b1d20] text-white shadow-xs">
@@ -972,6 +981,7 @@ export const LandingPage: React.FC = () => {
         )}
 
         {/* 4 Cards Responsive Grid */}
+        {selectedCategory !== 'promos' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
           {filteredMenu.map((item) => (
             <div
@@ -1080,6 +1090,7 @@ export const LandingPage: React.FC = () => {
             </div>
           ))}
         </div>
+        )}
 
         {/* Floating Cart Callout when items are selected */}
         {totalCartItems > 0 && (
